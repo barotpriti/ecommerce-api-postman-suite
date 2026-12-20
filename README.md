@@ -10,6 +10,8 @@ An end-to-end automated REST API test suite built with **Postman** and **JavaScr
 - **Performance SLA Checks:** Enforces a configurable response-time threshold (`{{sla_ms}}`, default `2000ms`) across endpoints.
 - **Boundary & Edge-Case Coverage:** Tests query parameters (`limit=3`) and non-existent resource IDs (`/products/999999`) to verify graceful handling without server crashes.
 
+![Collection Runner Results](runner-results.png)
+
 ## Project Structure
 ```text
 ecommerce-api-postman-suite/
