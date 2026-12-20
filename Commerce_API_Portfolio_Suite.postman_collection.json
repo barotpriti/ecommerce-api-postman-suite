@@ -1,0 +1,500 @@
+{
+  "info": {
+    "name": "E-Commerce API Portfolio Suite",
+    "description": "End-to-end REST API test suite covering Auth & Security, Products Catalog (schema & SLA validation), Cart CRUD Lifecycle with variable chaining, and Data-Driven / Edge Cases using FakeStoreAPI.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 - Auth & Security",
+      "item": [
+        {
+          "name": "Login - Valid User (Captures JWT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 1. Read SLA threshold from environment",
+                  "const sla = Number(pm.environment.get('sla_ms')) || 2000;",
+                  "",
+                  "// 2. Verify success status (FakeStore returns 200 or 201)",
+                  "pm.test('Status code is 200 or 201', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "",
+                  "// 3. Verify response speed meets mobile SLA",
+                  "pm.test(`Response time is under ${sla}ms`, function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(sla);",
+                  "});",
+                  "",
+                  "// 4. Validate JWT token structure and chain it to environment",
+                  "pm.test('JWT token returned and saved to auth_token', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('token');",
+                  "    pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "    pm.environment.set('auth_token', json.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"mor_2314\",\n  \"password\": \"83r5^_\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "Login - Invalid Password (Negative)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Negative test: wrong password must be rejected with 401",
+                  "pm.test('Status code is 401 Unauthorized', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "// Confirm no token is leaked in an error response",
+                  "pm.test('Response does not leak a JWT token', function () {",
+                  "    pm.expect(pm.response.text()).to.not.include('token');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"mor_2314\",\n  \"password\": \"wrong_password_123\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "Login - Missing Fields (Negative)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Ensure empty credentials fail cleanly with 4xx (never 500 crash)",
+                  "pm.test('Status code is 400 or 401 (not 500)', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([400, 401]);",
+                  "});",
+                  "",
+                  "pm.test('Server does not return 500 Internal Server Error', function () {",
+                  "    pm.expect(pm.response.code).to.not.eql(500);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "login"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Products Catalog",
+      "item": [
+        {
+          "name": "Get All Products (Schema & Type Check)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const sla = Number(pm.environment.get('sla_ms')) || 2000;",
+                  "",
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(`Response time is under ${sla}ms`, function () {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(sla);",
+                  "});",
+                  "",
+                  "// Validate array structure and data types on the first product",
+                  "pm.test('Products list is non-empty with valid schema', function () {",
+                  "    const products = pm.response.json();",
+                  "    pm.expect(products).to.be.an('array').that.is.not.empty;",
+                  "",
+                  "    const first = products[0];",
+                  "    pm.expect(first).to.have.all.keys('id', 'title', 'price', 'description', 'category', 'image', 'rating');",
+                  "    pm.expect(first.id).to.be.a('number');",
+                  "    pm.expect(first.title).to.be.a('string').and.not.empty;",
+                  "    // Catch bugs where backend changes price from number to string",
+                  "    pm.expect(first.price).to.be.a('number').and.above(0);",
+                  "",
+                  "    // Chain valid product_id for the next request",
+                  "    pm.environment.set('product_id', first.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/products",
+              "host": ["{{base_url}}"],
+              "path": ["products"]
+            }
+          }
+        },
+        {
+          "name": "Get Single Product (Chained product_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const expectedId = Number(pm.environment.get('product_id'));",
+                  "",
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Returned product ID matches requested ID', function () {",
+                  "    const product = pm.response.json();",
+                  "    pm.expect(product.id).to.eql(expectedId);",
+                  "    pm.expect(product.rating).to.have.all.keys('rate', 'count');",
+                  "    pm.expect(product.rating.rate).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/products/{{product_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["products", "{{product_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Filter Products by Category (Electronics)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "// Confirm every returned item matches the requested filter",
+                  "pm.test('All returned products belong to electronics', function () {",
+                  "    const items = pm.response.json();",
+                  "    pm.expect(items).to.be.an('array').that.is.not.empty;",
+                  "    items.forEach(function (item) {",
+                  "        pm.expect(item.category).to.eql('electronics');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/products/category/electronics",
+              "host": ["{{base_url}}"],
+              "path": ["products", "category", "electronics"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Cart Lifecycle (CRUD)",
+      "item": [
+        {
+          "name": "Create Cart (POST - Captures cart_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 201 Created', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "",
+                  "// Save returned cart ID so GET, PUT, and DELETE can chain it",
+                  "pm.test('Cart created and cart_id saved to environment', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('id');",
+                  "    pm.expect(json.products).to.be.an('array').that.is.not.empty;",
+                  "    pm.environment.set('cart_id', json.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{auth_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"date\": \"2026-12-17\",\n  \"products\": [\n    { \"productId\": 1, \"quantity\": 2 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/carts",
+              "host": ["{{base_url}}"],
+              "path": ["carts"]
+            }
+          }
+        },
+        {
+          "name": "Get Cart (GET)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response Content-Type is JSON', function () {",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{auth_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/carts/1",
+              "host": ["{{base_url}}"],
+              "path": ["carts", "1"]
+            }
+          }
+        },
+        {
+          "name": "Update Cart (PUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Updated cart reflects new quantity', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.products[0].quantity).to.eql(5);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{auth_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"date\": \"2026-12-17\",\n  \"products\": [\n    { \"productId\": 1, \"quantity\": 5 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/carts/{{cart_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["carts", "{{cart_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Delete Cart (DELETE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response completes within SLA', function () {",
+                  "    const sla = Number(pm.environment.get('sla_ms')) || 2000;",
+                  "    pm.expect(pm.response.responseTime).to.be.below(sla);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{auth_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/carts/{{cart_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["carts", "{{cart_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Data-Driven & Edge Cases",
+      "item": [
+        {
+          "name": "Get Non-Existent Product (Boundary Test)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Ensure invalid product ID does not cause a 500 server crash",
+                  "pm.test('Status code is not 500', function () {",
+                  "    pm.expect(pm.response.code).to.not.eql(500);",
+                  "});",
+                  "",
+                  "// Note: FakeStoreAPI returns 200 with empty body for missing IDs",
+                  "pm.test('No product object returned for invalid ID', function () {",
+                  "    pm.expect(pm.response.text().trim()).to.be.oneOf(['', 'null', '{}']);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/products/999999",
+              "host": ["{{base_url}}"],
+              "path": ["products", "999999"]
+            }
+          }
+        },
+        {
+          "name": "Limit Query Param Check (limit=3)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "// Verify pagination/limit query parameter restricts payload size",
+                  "pm.test('Returned array length matches limit=3', function () {",
+                  "    const items = pm.response.json();",
+                  "    pm.expect(items).to.be.an('array').with.lengthOf(3);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/products?limit=3",
+              "host": ["{{base_url}}"],
+              "path": ["products"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "3"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
