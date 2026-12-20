@@ -1,5 +1,4 @@
 # ecommerce-api-postman-suite
-# E-Commerce API Portfolio Suite (Postman + JavaScript)
 
 An end-to-end automated REST API test suite built with **Postman** and **JavaScript** against [FakeStoreAPI](https://fakestoreapi.com). Designed to mirror real-world mobile and e-commerce backend workflows—covering authentication, catalog validation, full CRUD cart operations, negative/boundary checks, and response-time SLAs.
 
